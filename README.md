@@ -6,7 +6,7 @@
 [![AlphaFold 3](https://img.shields.io/badge/AlphaFold-v3.0-orange.svg)](https://github.com/google-deepmind/alphafold3)
 [![xTB](https://img.shields.io/badge/QM-GFN2--xTB-green.svg)](https://github.com/grimme-lab/xtb)
 
-**TheraFlow** is a staged evaluation framework that mirrors early drug-discovery screening by progressively filtering and prioritising candidate molecules. TheraFlow integrates more than 70 complementary performance endpoints spanning generative quality, physicochemical properties, structural feasibility, disease-signature reversal, and downstream structural behaviour through AlphaFold3-guided docking and xTB-based molecular dynamics.
+**TheraFlow** is a staged evaluation framework that mirrors early drug-discovery screening by progressively filtering and prioritising candidate molecules. TheraFlow integrates more than 70 complementary performance endpoints spanning generative quality, physicochemical properties, structural feasibility, disease-signature reversal, and downstream structural behaviour through AlphaFold3-guided docking and xTB-based molecular dynamics. We have included a shiny application at https://shiny.maths.usyd.edu.au/TheraFlow/
 
 ---
 
