@@ -14,7 +14,7 @@ format:
     code-fold: true
     embed-resources: true
 editor_options: 
-  chunk_output_type: inline
+  chunk_output_type: console
 execute:
   dir: file
   echo: false
@@ -1002,6 +1002,10 @@ method_colors <- c(
   "TRIOMPHE"    = "#f5b7b1"
 )
 
+external_totals <- raw %>%
+  group_by(method) %>%
+  summarise(Total = n(), .groups = "drop")
+
 # Process raw data with strict sequential pass logic
 raw_filtered <- raw %>%
   mutate(
@@ -1118,8 +1122,8 @@ p2_1_4 <- make_pairwise_plot(df_percentages, "Stage_I",   "Stage_IV",  "Stage I 
 # Fig 3B and supplement 2
 # ==============================================================================
 
-raw  <- fread("results/completed_cleaned_merged.csv")
-data <- fread("results/result5/final_combined_outputs.csv")
+raw  <- fread("outputs/merged_master_dataframe.csv")
+data <- raw
 external_totals <- data %>%
   group_by(method) %>%
   summarise(Total = n(), .groups = "drop")
@@ -1251,9 +1255,9 @@ plot_trend_pct <- ggplot(df_combined, aes(x = Pipeline_Stage, y = Percentage, co
 # ==============================================================================
 # Fig 3D and E
 #===============================================================================
-raw = fread("results/completed_cleaned_merged.csv")
+raw = fread("outputs/merged_master_dataframe.csv")
 
-data = fread("results/result5/final_combined_outputs.csv")
+data = raw
 external_totals = data %>%
   group_by(method) %>%
   summarise(
@@ -2591,8 +2595,9 @@ disease_signatures <- list(
 # read the targets df
 
 plot_df <- plot_df %>%
-  separate_longer_delim(Predicted_Targets, delim = ", ") %>%
-  mutate(target = trimws(Predicted_Targets)) %>%
+  filter(!is.na(hgnc_symbol) & hgnc_symbol != "") %>%
+  separate_longer_delim(hgnc_symbol, delim = ",") %>%
+  mutate(target = trimws(hgnc_symbol)) %>%
   filter(!is.na(target) & !target %in% c("None", "")) 
 
 
@@ -2616,7 +2621,7 @@ drug_degrees <- mapped_drugs_long %>%
 
 # compute average shortest path distance to disease genes
 calculate_distance <- function(targets, test_ds) {
-  if (length(targets) == 0) return(NA)
+  if (length(targets) == 0) return(NA_real_)
   # Determine which signature group to use based on the test_dataset
   sig_name <- case_when(
     test_ds == "glaucoma" ~ "glaucoma",
@@ -2626,7 +2631,7 @@ calculate_distance <- function(targets, test_ds) {
     TRUE ~ "lincs1000_1" # default fallback
   )
   dis_genes <- disease_signatures[[sig_name]] # get the correct signature 
-  if (is.null(dis_genes) || length(dis_genes) == 0) return(NA)
+  if (is.null(dis_genes) || length(dis_genes) == 0) return(NA_real_)
   
   dists <- igraph::distances(ppi, v = targets, to = dis_genes)   # Compute shortest paths between drug targets and disease genes
   dists[is.infinite(dists)] <- NA
@@ -2638,9 +2643,9 @@ unique_drugs <- mapped_drugs_long %>%
   group_by(drug_id, test_dataset) %>%
   summarize(targets = list(target), .groups = "drop")
 
-unique_drugs$network_distance <- sapply(seq_len(nrow(unique_drugs)), function(i) {
+unique_drugs$network_distance <- as.numeric(sapply(seq_len(nrow(unique_drugs)), function(i) {
   calculate_distance(unique_drugs$targets[[i]], unique_drugs$test_dataset[i])
-}) # applying the function here
+})) # applying the function here
 unique_drugs_df <- as.data.frame(unique_drugs) 
 
 drug_metrics <- unique_drugs %>%
@@ -2677,7 +2682,7 @@ p1 = ggplot(drug_results, aes(x = score, y = network_distance, color = significa
 
 
 p2 = ggplot(drug_results, aes(x = significant, y = network_degree, fill = significant)) +
-  geom_violin(alpha = 0.4, outlier.shape = NA) +
+  geom_violin(alpha = 0.4) +
   geom_boxplot(width = 0.2, color = "black") +
   scale_fill_manual(values = c("TRUE" = "#E41A1C", "FALSE" = "#377EB8")) +
   labs(
@@ -2731,3 +2736,163 @@ cov_all_plot
 #| label: fig-17
 supplementary_result5
 ```
+
+## Cross-Disease Scaffold Specificity, Pathway Similarity, and Architectural MCA
+
+
+### Cross-Disease Bemis-Murcko Scaffold Jaccard Overlap & Observed/Null Ratio
+
+```{r}
+#| label: fig-scaffold-jaccard-summary
+#| fig-width: 11
+#| fig-height: 9.5
+
+jaccard_df <- fread("../results/tables_v2/cross_disease_scaffold_jaccard_summary.csv") %>%
+  mutate(Method = factor(Method, levels = Method[order(`Mean_Cross_Disease_Scaffold_Jaccard_%`)]))
+
+jaccard_long <- jaccard_df %>%
+  pivot_longer(
+    cols = c(
+      `Mean_Cross_Disease_Scaffold_Jaccard_%`,
+      `Distinct_Pair_HCC_vs_Cardiomyopathy_%`,
+      `Similar_Pair_Glaucoma_vs_Parkinsons_%`
+    ),
+    names_to = "Comparison",
+    values_to = "Jaccard_Pct"
+  ) %>%
+  mutate(
+    Comparison = recode(
+      Comparison,
+      "Mean_Cross_Disease_Scaffold_Jaccard_%" = "Mean (All 21 Pairs)",
+      "Distinct_Pair_HCC_vs_Cardiomyopathy_%" = "Distinct (HCC vs. Cardiomyopathy)",
+      "Similar_Pair_Glaucoma_vs_Parkinsons_%" = "Similar (Glaucoma vs. Parkinson's)"
+    )
+  )
+
+ratio_long <- jaccard_df %>%
+  pivot_longer(
+    cols = c(
+      Mean_Obs_Null_Ratio,
+      Distinct_Obs_Null_Ratio,
+      Similar_Obs_Null_Ratio
+    ),
+    names_to = "Comparison",
+    values_to = "Obs_Null_Ratio"
+  ) %>%
+  mutate(
+    Comparison = recode(
+      Comparison,
+      "Mean_Obs_Null_Ratio" = "Mean (All 21 Pairs)",
+      "Distinct_Obs_Null_Ratio" = "Distinct (HCC vs. Cardiomyopathy)",
+      "Similar_Obs_Null_Ratio" = "Similar (Glaucoma vs. Parkinson's)"
+    )
+  )
+
+tier_colors <- c(
+  "Mean (All 21 Pairs)" = "#64748B",
+  "Distinct (HCC vs. Cardiomyopathy)" = "#0072B2",
+  "Similar (Glaucoma vs. Parkinson's)" = "#984B78"
+)
+
+p_jaccard <- ggplot(jaccard_long, aes(x = Method, y = Jaccard_Pct, fill = Comparison)) +
+  geom_col(position = position_dodge(width = 0.78), width = 0.7, color = "white", linewidth = 0.25) +
+  scale_fill_manual(values = tier_colors) +
+  labs(
+    x = NULL,
+    y = "Jaccard Overlap (%)",
+    fill = "Comparison"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    axis.text.x = element_text(angle = 35, hjust = 1),
+    legend.position = "bottom"
+  )
+
+
+# among the ones with mean jaccard overlap less than 20%, examined the expansion
+jaccard_df$ratio = jaccard_df$`Similar_Pair_Glaucoma_vs_Parkinsons_%`/jaccard_df$`Distinct_Pair_HCC_vs_Cardiomyopathy_%`+0.01
+df = jaccard_df %>% filter(Method %in% c('GxRNN','FAME', 'Gex2SGen', 'SmilesGEN', 'GExMolGen'))
+ggplot(df, aes(x = reorder(Method, -ratio), y = ratio)) +
+  geom_col(fill = "#16857A", width = 0.65) +
+  labs(
+    x = NULL,
+    y = "Ratio of Jaccard Similarity"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.text = element_text(color = "black"),
+    axis.title.y = element_text(face = "bold")
+  )
+
+
+ggplot(jaccard_df, aes(x = reorder(Method, -ratio), y = ratio)) +
+  geom_col(fill = "#16857A", width = 0.65) +
+  labs(
+    x = NULL,
+    y = "Ratio of Jaccard Similarity"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.text = element_text(color = "black"),
+    axis.title.y = element_text(face = "bold")
+  )
+```
+
+### Multiple Correspondence Analysis (MCA) of 13 Architectural & 2D Drug-Likeness Features
+
+```{r}
+#| label: fig-mca-13feat
+#| fig-width: 9.5
+#| fig-height: 7
+
+mca_coords <- fread("../results/tables_v2/mca_13feat_method_coordinates.csv") %>%
+  mutate(Cluster = factor(Cluster))
+mca_eig <- fread("../results/tables_v2/mca_13feat_eigenvalues.csv")
+
+dim1_pct <- round(mca_eig$`Explained_Inertia_%`[1], 2)
+dim2_pct <- round(mca_eig$`Explained_Inertia_%`[2], 2)
+
+hulls <- mca_coords %>%
+  group_by(Cluster) %>%
+  filter(n() >= 3) %>%
+  slice(chull(Dim1, Dim2))
+
+ggplot(mca_coords, aes(x = Dim1, y = Dim2, color = Cluster, fill = Cluster)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey60") +
+  geom_polygon(data = hulls, alpha = 0.12, linetype = "dashed", linewidth = 0.6) +
+  geom_point(size = 4) +
+  geom_text(aes(label = Method), vjust = -0.9, size = 3.8, fontface = "bold", show.legend = FALSE) +
+  scale_color_manual(
+    values = c("1" = "#16a34a", "2" = "#d97706", "3" = "#2563eb", "4" = "#dc2626"),
+    labels = c(
+      "1" = "Cluster 1: Fragment Graph (FAME, GExMolGen)",
+      "2" = "Cluster 2: SELFIES Decoders (TransGEM, TRIOMPHE)",
+      "3" = "Cluster 3: SMILES VAE/RNN (n=5)",
+      "4" = "Cluster 4: Policy RL (Paccmann RL)"
+    )
+  ) +
+  scale_fill_manual(
+    values = c("1" = "#16a34a", "2" = "#d97706", "3" = "#2563eb", "4" = "#dc2626"),
+    labels = c(
+      "1" = "Cluster 1: Fragment Graph (FAME, GExMolGen)",
+      "2" = "Cluster 2: SELFIES Decoders (TransGEM, TRIOMPHE)",
+      "3" = "Cluster 3: SMILES VAE/RNN (n=5)",
+      "4" = "Cluster 4: Policy RL (Paccmann RL)"
+    )
+  ) +
+  labs(
+    title = "MCA of 10 Generative Models (13 Features: Architecture + Validity, QED, SA)",
+    x = paste0("Dimension 1 (", dim1_pct, "% Inertia)"),
+    y = paste0("Dimension 2 (", dim2_pct, "% Inertia)")
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom"
+  )
+```
+
